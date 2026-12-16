@@ -18,7 +18,7 @@ Weights: Hugging Face `Velsid/ru-dense-110m`, `Velsid/ru-moe-224m-a110m`, `Velsi
 
 ## Results
 
-![Dense vs MoE: correct answers out of 500 factual questions by stage, and pretraining cost](assets/dense_vs_moe.png)
+![Dense vs MoE: correct answers out of 500 factual questions at each stage (pretrain, SFT v3, DPO), and pretraining cost](assets/dense_vs_moe.png)
 
 500 Russian factual questions (`arch/facts_ru_500.jsonl`), scored by keywords. Cloze = the pretrained model
 completes a sentence; t48 = chat answer, greedy, up to 48 tokens.
