@@ -1,0 +1,8 @@
+torch>=2.11
+numpy>=2.0
+tokenizers>=0.22
+safetensors>=0.7
+huggingface_hub
+# data preparation only
+datasets>=4.0
+pyarrow>=20

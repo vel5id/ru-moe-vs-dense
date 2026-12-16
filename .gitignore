@@ -1,0 +1,10 @@
+__pycache__/
+*.pt
+!arch/tests/ref_logits.pt
+*.bin
+*.safetensors
+runs/
+models/
+data/
+.venv/
+.ruff_cache/
