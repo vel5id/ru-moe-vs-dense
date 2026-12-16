@@ -20,23 +20,26 @@ Weights: Hugging Face `Velsid/ru-dense-110m`, `Velsid/ru-moe-224m-a110m`, `Velsi
 
 ![Dense vs MoE: correct answers out of 500 factual questions at each stage (pretrain, SFT v3, DPO), and pretraining cost](assets/dense_vs_moe.png)
 
-500 Russian factual questions (`arch/facts_ru_500.jsonl`), scored by keywords. Cloze = the pretrained model
-completes a sentence; t48 = chat answer, greedy, up to 48 tokens.
+500 Russian factual questions (`arch/facts_ru_500.jsonl`), every answer graded for meaning: blind grading by an LLM
+judge (Claude Haiku), then every disagreement with the keyword check reviewed by hand (`eval/manual/`). The keyword
+check alone is in parentheses: it also counts confident wrong statements that contain the right word ("Paris is the
+capital of French Polynesia"). Cloze = the pretrained model completes a sentence; t48 = chat answer, greedy, up to
+48 tokens. DPO = the better of two variants per model (lr 1e-6 or 3e-6); this is the released `chat/`.
 
 | | Dense 110M | MoE-24 | MoE-64 |
 |---|---|---|---|
 | Val loss, shared held-out set | 2.8201 | 2.7898 | 2.7765 |
-| Pretrain, cloze | 89 | 118 | 118 |
-| SFT v3, t48 | 104 | 127 | 114 |
-| DPO, t48 | 113 | 129 | 121 |
+| Pretrain, cloze | **83** (89) | **112** (118) | **111** (118) |
+| SFT v3, t48 | **96** (104) | **123** (127) | **109** (114) |
+| DPO, t48 | **106** (111) | **122** (130) | **115** (121) |
 
-- MoE-24 vs Dense after pretraining: 118 vs 89 facts (exact McNemar p = 0.0009).
-- After SFT v3 → DPO the gap shrinks: Dense 113 vs MoE-24 129 (p = 0.13) and MoE-64 121 (p = 0.48) — no longer significant.
-- MoE-64 vs MoE-24: 2.3× the parameters, −0.013 val loss, the same number of facts (118 = 118, p = 1.0).
+- MoE-24 vs Dense after pretraining: 112 vs 83 facts (exact McNemar p = 0.0006).
+- After SFT v3 → DPO the gap shrinks: Dense 106 vs MoE-24 122 (p = 0.09) and MoE-64 115 (p = 0.35) — no longer significant.
+- MoE-64 vs MoE-24: 2.3× the parameters, −0.013 val loss, no extra facts (111 vs 112, p = 1.0).
 - Data: Dense was pretrained on `ru110` (Wikipedia + FineWeb-2 rus_Cyrl), the MoE models on `ru110_clean`
   (the same corpus with 178,710 FineWeb-2 documents from excluded topic clusters dropped). Val loss above is on the
   unfiltered held-out set used by all three.
-- Single seed per model; keyword scoring has false positives/negatives; generation noise ≈ ±5 answers between runs.
+- Single seed per model; the DPO variant was picked on the same 500 questions; generation noise ≈ ±5 answers between runs.
 
 ## Quick start
 
@@ -44,12 +47,12 @@ completes a sentence; t48 = chat answer, greedy, up to 48 tokens.
 pip install -r requirements.txt
 huggingface-cli download Velsid/ru-moe-224m-a110m --local-dir models/ru-moe-224m-a110m
 python generate.py models/ru-moe-224m-a110m/chat "Какая столица Китая?"
-# → Столицей Китая является Пекин. Он расположен на реке Янцзы.
+# → Столицей Китая является Пекин.   (CUDA; on CPU: Столица Китая — Пекин.)
 python generate.py models/ru-moe-224m-a110m/base "Столица Франции —" --max_new 12
 ```
 
 Works on CPU and CUDA. Weights are stored as they sit in memory during generation (embedding fp32, linear layers
-bf16), so greedy outputs match the reported evaluations.
+bf16), so greedy outputs on CUDA match the reported evaluations; on CPU the wording can differ slightly.
 
 ## Layout
 
@@ -65,6 +68,7 @@ bf16), so greedy outputs match the reported evaluations.
 | `arch/prepare_sft_ru*.py`, `arch/gen_qa_deepseek.py` | SFT data (alpaca-cleaned-ru, T-Wix, DeepSeek-distilled Q&A) |
 | `arch/revive_experts.py` | restarting training with dead-expert revival |
 | `arch/tests/` | CPU unit tests |
+| `eval/manual/` | per-answer meaning grades for the 500 facts, corrections and the resulting counts/p-values |
 | `tokenizer_ru/tokenizer.json`, `arch/train_tokenizer_ru.py` | 32k BPE tokenizer |
 | `generate.py` | load released weights and chat |
 
@@ -79,7 +83,7 @@ python arch/train_ru110.py --data data/ru110_clean --out runs/moe24 \
 python arch/sft_ru110.py --init runs/moe24/model.pt --out runs/moe24_sft --data data/instruction_ru_v3 \
     --pretrain_data data/ru110_clean --pretrain_every 8 --train noroute
 python arch/dpo_ru.py gen   --sft runs/moe24_sft/model.pt --out runs/moe24_dpo/pairs.jsonl
-python arch/dpo_ru.py train --sft runs/moe24_sft/model.pt --pairs runs/moe24_dpo/pairs.jsonl --out runs/moe24_dpo/B --lr 3e-6
+python arch/dpo_ru.py train --sft runs/moe24_sft/model.pt --pairs runs/moe24_dpo/pairs.jsonl --out runs/moe24_dpo/A --lr 1e-6
 python arch/eval_facts.py --ckpt runs/moe24/model.pt --mode cloze --out runs/moe24/cloze.json
 ```
 
